@@ -46,7 +46,7 @@ jobs:
         run: npm run build
 
       - name: Run browser UI tests against the built dist
-        run: node --test --test-timeout=60000 tests/ui.test.mjs
+        run: node --test --test-timeout=180000 tests/ui.test.mjs
 
       - name: Upload Pages artefact
         uses: actions/upload-pages-artifact@v3

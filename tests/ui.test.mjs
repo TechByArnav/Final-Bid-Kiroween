@@ -7,7 +7,7 @@
  */
 
 import { chromium } from 'playwright';
-import { execSync, exec } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import test from 'node:test';
@@ -33,6 +33,41 @@ async function newPage() {
   return p;
 }
 
+/**
+ * Start vite preview and wait until it answers. stdio is ignored so an
+ * orphaned child can never hold the test runner's pipes open (the Linux CI
+ * hang); on POSIX we spawn detached and kill the whole process group.
+ */
+async function startServer() {
+  const isWin = process.platform === 'win32';
+  server = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort'], {
+    cwd: ROOT,
+    stdio: 'ignore',
+    shell: true,          // needed on Windows for npx.cmd; harmless on POSIX
+    detached: !isWin,     // POSIX: own process group so we can kill the whole tree
+  });
+
+  for (let i = 0; i < 60; i++) {
+    try {
+      const ctrl = new AbortController();
+      const id = setTimeout(() => ctrl.abort(), 500);
+      const res = await fetch(`${BASE}/`, { signal: ctrl.signal }).finally(() => clearTimeout(id));
+      if (res.ok || res.status === 404) return; // 404 from vite still means the server is up
+    } catch { /* not up yet */ }
+    await wait(250);
+  }
+  throw new Error(`vite preview did not answer on ${BASE} within 15s`);
+}
+
+function stopServer() {
+  if (!server) return;
+  try {
+    if (process.platform === 'win32') server.kill();
+    else process.kill(-server.pid, 'SIGTERM');
+  } catch { /* already gone */ }
+  server = null;
+}
+
 /** Navigate through all 5 lots and reach the verdict screen. */
 async function completeRound(p) {
   await p.click('#btn-begin');
@@ -49,15 +84,13 @@ async function completeRound(p) {
 }
 
 test.before(async () => {
-  // Spin up vite preview in the background.
-  server = exec(`npx vite preview --port ${PORT} --strictPort`, { cwd: ROOT });
-  await wait(2200);
+  await startServer();
   browser = await chromium.launch();
 });
 
 test.after(async () => {
   await browser.close();
-  if (server) server.kill();
+  stopServer();
 });
 
 test('title screen: house mark and begin button visible', async () => {
