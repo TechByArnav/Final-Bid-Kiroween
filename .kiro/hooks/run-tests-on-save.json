@@ -1,0 +1,17 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Run unit tests on save",
+      "description": "Runs the project's unit tests (node --test) whenever a JavaScript source or test file is saved, so failures reach the agent immediately.",
+      "trigger": "PostFileSave",
+      "matcher": "\\.(js|mjs|ts|json)$",
+      "action": {
+        "type": "command",
+        "command": "npm test --silent"
+      },
+      "timeout": 300,
+      "enabled": true
+    }
+  ]
+}

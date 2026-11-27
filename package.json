@@ -1,0 +1,16 @@
+{
+  "name": "final-bid",
+  "version": "1.0.0",
+  "description": "Haunted auction house estimation game — Kiroween 2026",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "node --test --test-timeout=60000 tests/*.test.js tests/*.test.mjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.65.1",
+    "vite": "^5.4.0"
+  }
+}

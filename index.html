@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Final Bid — a haunted auction house</title>
+  <meta name="description" content="Appraise five haunted lots. Drag the ghost, trust your instincts, and read the verdict. A Kiroween 2026 entry." />
+  <meta property="og:title" content="Final Bid — a haunted auction house" />
+  <meta property="og:description" content="Appraise five haunted lots. Drag the ghost on the number line. The candle is your only clock." />
+  <meta property="og:type" content="website" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    rel="stylesheet"
+    href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=EB+Garamond:wght@400;500;600&display=swap"
+  />
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <div class="flicker-veil" aria-hidden="true"></div>
+  <canvas id="fog" aria-hidden="true"></canvas>
+
+  <a class="skip-link" href="#screen">Skip to the auction</a>
+
+  <header class="site-header">
+    <p class="house-mark" aria-hidden="true">FINAL BID</p>
+    <h1 class="visually-hidden">Final Bid, a haunted auction house</h1>
+    <p id="house-line">Est. 1893. Appraisals conducted by candlelight.</p>
+    <button id="sfx-toggle" class="sfx-toggle" aria-pressed="false" aria-label="Sound: off">
+      <span class="sfx-bell" aria-hidden="true">◍</span>
+    </button>
+  </header>
+
+  <main id="screen" tabindex="-1">
+    <!-- Screens rendered by main.js -->
+  </main>
+
+  <footer class="site-footer">
+    <p id="cpi-credit">CPI-U data: US Bureau of Labor Statistics.</p>
+    <p>This appraisal is not financial advice.</p>
+    <p class="fine-print">A Kiroween 2026 entry. All lots are fictional; all values are computable.</p>
+  </footer>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

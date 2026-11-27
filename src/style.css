@@ -1,0 +1,787 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   FINAL BID — haunted auction house
+   Theme: parchment, candlelight, ink black, deep burgundy.
+
+   Skills applied:
+   - accent-color-hierarchy: 60-30-10, OKLCH, burgundy accent only on
+     primary action / true-value ghost / total score.
+   - typography-curation: Cormorant Garamond display + EB Garamond body,
+     tabular numerals, no AI-cliché fonts, no italics (landing-page-design B1).
+   - landing-page-design: B2 spacing tokens, B3 nested radii, B7 motion curve,
+     B9 states, B10 layout, no background gradients (glow is box-shadow).
+   - niche-design-hacks: OKLCH ramps, alpha borders, dvh.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* ─── Tokens ────────────────────────────────────────────────────────────── */
+
+:root {
+  /* 60% — base */
+  --ink:          oklch(15% 0.028 75);   /* page background */
+  --ink-2:        oklch(19% 0.034 78);   /* raised panels   */
+  --ink-3:        oklch(23% 0.040 80);   /* borders, wells  */
+
+  /* 30% — support */
+  --parchment:    oklch(91% 0.034 86);  /* docket card text/bg */
+  --parchment-dim:oklch(76% 0.032 85);
+  --tan:          oklch(74% 0.058 80);
+  --smoke:        oklch(58% 0.018 80);
+
+  /* 10% — accent (burgundy) + candlelight (glow only) */
+  --burgundy:      oklch(33% 0.110 26);
+  --burgundy-deep: oklch(27% 0.095 26);
+  --burgundy-lite: oklch(41% 0.120 27);
+  --candle:        oklch(78% 0.158 77);
+  --candle-dim:    oklch(68% 0.130 77);
+
+  /* Type */
+  --font-display: 'Cormorant Garamond', Georgia, serif;
+  --font-body: 'EB Garamond', Georgia, serif;
+
+  /* Spacing tokens (landing-page-design B2) */
+  --s-25: 2px;  --s-50: 4px;  --s-75: 8px;
+  --s-100: 12px; --s-200: 16px; --s-300: 24px;
+  --s-400: 32px; --s-500: 40px; --s-600: 48px;
+  --s-700: 64px; --s-800: 80px; --s-900: 96px;
+
+  /* Motion (B7) */
+  --curve: cubic-bezier(0.22, 1, 0.36, 1);
+  --curve-overshoot: cubic-bezier(0.17, 0.67, 0.35, 1.3);
+
+  /* Alpha borders (niche-design-hacks): hairlines at ~10% */
+  --edge: inset 0 0 0 1px oklch(91% 0.034 86 / 0.10);
+  --edge-strong: inset 0 0 0 1px oklch(91% 0.034 86 / 0.24);
+}
+
+/* ─── Base ──────────────────────────────────────────────────────────────── */
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html { height: 100%; }
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background: var(--ink);
+  color: var(--parchment);
+  font-family: var(--font-body);
+  font-size: 1.0625rem;           /* 17px base */
+  line-height: 1.6;
+  text-rendering: optimizeLegibility;
+  display: flex;
+  flex-direction: column;
+  overflow-x: hidden;
+}
+
+/* Candle-flicker: a fixed veil whose opacity breathes.
+   Compositor-only (no repaints), driven by CSS, no JS per frame. */
+@keyframes flicker {
+  0%, 100% { opacity: 0.16; }
+  8%  { opacity: 0.10; }
+  22% { opacity: 0.19; }
+  39% { opacity: 0.08; }
+  51% { opacity: 0.18; }
+  68% { opacity: 0.11; }
+  84% { opacity: 0.17; }
+}
+.flicker-veil {
+  position: fixed; inset: 0;
+  background: oklch(10% 0.02 75);
+  pointer-events: none;
+  z-index: 0;
+  animation: flicker 9.3s infinite;
+}
+
+/* ─── Fog canvas ────────────────────────────────────────────────────────── */
+
+#fog {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.55;
+}
+
+.site-header, #screen, .site-footer { position: relative; z-index: 1; }
+
+/* ─── Accessibility utilities ───────────────────────────────────────────── */
+
+.visually-hidden {
+  position: absolute; width: 1px; height: 1px;
+  margin: -1px; padding: 0; border: 0;
+  clip-path: inset(50%); overflow: hidden; white-space: nowrap;
+}
+
+.skip-link {
+  position: absolute; left: var(--s-200); top: var(--s-200);
+  z-index: 100;
+  padding: var(--s-100) var(--s-200);
+  background: var(--parchment); color: var(--ink);
+  font-family: var(--font-body); font-size: 0.9rem;
+  border-radius: 4px;
+  transform: translateY(-200%);
+  transition: transform 0.3s var(--curve);
+}
+.skip-link:focus { transform: translateY(0); outline: 2px solid var(--candle); }
+
+:focus-visible { outline: 2px solid var(--candle); outline-offset: 3px; }
+
+/* ─── Header ────────────────────────────────────────────────────────────── */
+
+.site-header {
+  max-width: 680px; width: 100%;
+  margin: 0 auto;
+  padding: var(--s-300) var(--s-200) var(--s-100);
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-areas: "mark bell" "line bell";
+  column-gap: var(--s-200);
+  align-items: center;
+}
+
+.house-mark {
+  grid-area: mark;
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.5rem;
+  letter-spacing: 0.22em;
+  color: var(--parchment);
+  text-wrap: balance;
+}
+.house-mark::first-letter { color: var(--burgundy-lite); }
+
+#house-line {
+  grid-area: line;
+  margin: var(--s-25) 0 0;
+  color: var(--smoke);
+  font-size: 0.875rem;
+  letter-spacing: 0.02em;
+}
+
+.sfx-toggle {
+  grid-area: bell;
+  width: 44px; height: 44px;
+  display: grid; place-items: center;
+  background: transparent;
+  box-shadow: var(--edge);
+  border: none; border-radius: 8px;
+  color: var(--smoke);
+  font-size: 1.25rem;
+  cursor: pointer;
+  transition: color 0.3s var(--curve), box-shadow 0.3s var(--curve);
+}
+.sfx-toggle:hover { color: var(--candle); box-shadow: var(--edge-strong); }
+.sfx-toggle[aria-pressed="true"] { color: var(--candle); }
+.sfx-toggle:active { transform: scale(0.98); }
+
+/* ─── Main layout ───────────────────────────────────────────────────────── */
+
+#screen {
+  flex: 1;
+  width: 100%;
+  max-width: 680px;
+  margin: 0 auto;
+  padding: var(--s-200) var(--s-200) var(--s-400);
+}
+
+/* ─── Title screen ──────────────────────────────────────────────────────── */
+
+.title-screen {
+  padding-top: var(--s-400);
+  text-align: center;
+}
+
+.title-eyebrow {
+  color: var(--tan);
+  font-size: 0.95rem;
+  font-variant: small-caps;
+  letter-spacing: 0.16em;
+  margin: 0 0 var(--s-200);
+}
+
+.title-screen h2 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: clamp(2.1rem, 7vw, 3.4rem);
+  line-height: 1.12;
+  margin: 0 0 var(--s-200);
+  color: var(--parchment);
+  text-wrap: balance;
+  max-width: 680px;
+  margin-inline: auto;
+}
+
+/* B11 tagline reveal: words start muted, activate in reading order. */
+.tagline {
+  font-family: var(--font-display);
+  font-size: clamp(1.25rem, 4.5vw, 1.9rem);
+  line-height: 1.35;
+  color: var(--parchment);
+  max-width: 580px;
+  margin: var(--s-300) auto var(--s-400);
+  text-wrap: pretty;
+}
+.tagline .word {
+  display: inline-block;
+  color: oklch(91% 0.034 86 / 0.3);   /* muted start */
+  transition: color 0.5s var(--curve);
+}
+.tagline .word.active { color: var(--parchment); }
+.tagline .word.active .num { color: var(--candle); }
+
+.title-rules {
+  color: var(--smoke);
+  max-width: 460px;
+  margin: 0 auto var(--s-500);
+  font-size: 0.95rem;
+  line-height: 1.8;
+}
+
+/* ─── Buttons (B9 states) ────────────────────────────────────────────────── */
+
+button {
+  font-family: var(--font-body);
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--parchment);
+}
+
+.btn-primary {
+  min-height: 56px;
+  padding: var(--s-100) var(--s-500);
+  background: var(--burgundy);
+  box-shadow: var(--edge);
+  border: none;
+  border-radius: 12px;
+  cursor: pointer;
+  letter-spacing: 0.04em;
+  transition:
+    background 0.3s var(--curve),
+    transform 0.2s var(--curve),
+    box-shadow 0.3s var(--curve);
+}
+.btn-primary:hover {
+  background: var(--burgundy-lite);
+  box-shadow: var(--edge-strong), 0 0 24px oklch(41% 0.12 27 / 0.45);
+}
+.btn-primary:active { transform: scale(0.98); }
+.btn-primary:disabled {
+  background: var(--ink-3);
+  color: var(--smoke);
+  cursor: not-allowed;
+}
+
+.btn-ghost {
+  min-height: 44px;
+  padding: var(--s-100) var(--s-300);
+  background: transparent;
+  box-shadow: var(--edge);
+  color: var(--tan);
+  border: none; border-radius: 8px;
+  cursor: pointer;
+  transition: color 0.3s var(--curve), box-shadow 0.3s var(--curve);
+}
+.btn-ghost:hover { color: var(--parchment); box-shadow: var(--edge-strong); }
+.btn-ghost:active { transform: scale(0.98); }
+
+/* ─── Lot screen ────────────────────────────────────────────────────────── */
+
+.lot-topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--s-200);
+  margin-bottom: var(--s-200);
+}
+
+.lot-count {
+  margin: 0;
+  color: var(--tan);
+  font-size: 0.95rem;
+  font-variant: small-caps;
+  letter-spacing: 0.12em;
+}
+
+/* The candle sits top-right, absolute inside the lot screen. */
+.candle-slot {
+  position: relative;
+  width: 72px; height: 110px;
+  flex-shrink: 0;
+}
+
+/* Docket: the parchment question card. */
+.docket {
+  background: var(--parchment);
+  color: var(--ink);
+  border-radius: 16px;                     /* B3 outer */
+  padding: var(--s-300);                   /* inner radius = 16-24 <2? use 16-12=4 */
+  box-shadow:
+    inset 0 0 0 1px oklch(15% 0.028 75 / 0.12),
+    0 2px 0 oklch(15% 0.028 75 / 0.35),
+    0 12px 32px oklch(10% 0.02 75 / 0.5),
+    0 0 60px oklch(78% 0.158 77 / 0.07);  /* faint candle halo */
+  margin-bottom: var(--s-300);
+}
+
+.docket .docket-rule {
+  display: flex; justify-content: space-between;
+  font-size: 0.8rem;
+  font-variant: small-caps;
+  letter-spacing: 0.1em;
+  color: oklch(15% 0.028 75 / 0.6);
+  border-bottom: 1px dashed oklch(15% 0.028 75 / 0.25);
+  padding-bottom: var(--s-75);
+  margin-bottom: var(--s-200);
+}
+
+.lot-question {
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: clamp(1.3rem, 4.8vw, 1.7rem);
+  line-height: 1.3;
+  margin: 0;
+  text-wrap: pretty;
+  color: var(--ink);
+}
+
+/* Guess readout on the dark ground. */
+.guess-display {
+  text-align: center;
+  margin: var(--s-200) 0 var(--s-100);
+  color: var(--smoke);
+  font-size: 0.9rem;
+  letter-spacing: 0.06em;
+}
+.guess-display strong {
+  display: block;
+  font-family: var(--font-display);
+  font-size: clamp(1.6rem, 6vw, 2.2rem);
+  font-weight: 600;
+  color: var(--candle);
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 18px oklch(78% 0.158 77 / 0.35);
+  margin-top: var(--s-50);
+}
+
+/* ─── Number line ───────────────────────────────────────────────────────── */
+
+.line-wrap {
+  position: relative;
+  height: 120px;
+  margin: var(--s-200) 0 var(--s-75);
+  padding: 0 8px;
+}
+
+.number-line {
+  position: absolute;
+  inset: 0;
+  cursor: ew-resize;
+  touch-action: none;
+  border-radius: 8px;
+}
+
+.line-track {
+  position: absolute;
+  left: 0; right: 0; top: 72px;
+  height: 2px;
+  background: var(--tan);
+  box-shadow: 0 0 12px oklch(74% 0.058 80 / 0.55);
+}
+/* Edge fades mask the line's ends (niche-design-hacks). */
+.line-wrap::before, .line-wrap::after {
+  content: '';
+  position: absolute; top: 70px; height: 6px; width: 28px;
+  z-index: 2; pointer-events: none;
+}
+.line-wrap::before { left: 0;  background: linear-gradient(to right, var(--ink), transparent); }
+.line-wrap::after  { right: 0; background: linear-gradient(to left,  var(--ink), transparent); }
+
+/* Player ghost: a glowing wisp. */
+.ghost {
+  position: absolute;
+  top: 26px;
+  width: 44px; height: 56px;             /* 44px+ touch hit area */
+  margin-left: -22px;
+  cursor: grab;
+  filter: drop-shadow(0 0 10px oklch(78% 0.158 77 / 0.55))
+         drop-shadow(0 0 26px oklch(78% 0.158 77 / 0.3));
+  transition: transform 0.25s var(--curve);
+  z-index: 3;
+}
+.ghost:active { cursor: grabbing; }
+.ghost svg { display: block; width: 100%; height: 100%; }
+.ghost .ghost-body { fill: oklch(91% 0.034 86 / 0.92); }
+.ghost .ghost-eyes { fill: var(--ink); }
+.ghost .ghost-mouth { fill: none; stroke: var(--ink); stroke-width: 2; }
+
+/* Idle float for the player ghost. */
+@keyframes ghost-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+.ghost { animation: ghost-float 3.4s var(--curve) infinite; }
+
+/* Smoke smear: fading puffs left behind while dragging. */
+.trail-puff {
+  position: absolute;
+  top: 58px;
+  width: 14px; height: 14px;
+  margin-left: -7px;
+  border-radius: 50%;
+  background: oklch(91% 0.034 86 / 0.35);
+  filter: blur(3px);
+  pointer-events: none;
+  animation: puff-fade 0.45s var(--curve) forwards;
+  z-index: 2;
+}
+@keyframes puff-fade {
+  from { opacity: 0.7; transform: scale(1); }
+  to   { opacity: 0;   transform: scale(0.2); }
+}
+
+/* Truth ghost: burgundy wraith, hidden until reveal. */
+.truth-ghost {
+  position: absolute;
+  top: 44px;
+  width: 38px; height: 50px;
+  margin-left: -19px;
+  filter: drop-shadow(0 0 10px oklch(41% 0.120 27 / 0.6));
+  z-index: 2;
+  /* Spring entrance (frontend-animation-designer: stiffness 240, damping 18) */
+  transform: translateX(-120px) scale(0.85);
+  opacity: 0;
+  transition:
+    transform 0.6s var(--curve-overshoot),
+    opacity 0.4s var(--curve);
+}
+.truth-ghost.revealed {
+  transform: translateX(0) scale(1);
+  opacity: 1;
+}
+.truth-ghost svg { display: block; width: 100%; height: 100%; }
+.truth-ghost .ghost-body { fill: oklch(41% 0.120 27 / 0.85); }
+.truth-ghost .ghost-eyes { fill: var(--candle); }
+
+/* Bullseye ring around the truth ghost. */
+.bullseye {
+  position: absolute;
+  /* Centred on the ghost body midpoint (top:44 + half ghost height 25px = ~57px) */
+  top: 57px;
+  transform: translate(-50%, -50%);
+  width: 36px; height: 36px;
+  margin-left: 0;
+  border: 2px solid var(--candle);
+  border-radius: 50%;
+  opacity: 0;
+  z-index: 1;
+  pointer-events: none;
+  transition: opacity 0.4s var(--curve), width 0.5s var(--curve), height 0.5s var(--curve);
+}
+.bullseye.revealed { opacity: 0.9; }
+.bullseye::after {
+  content: '';
+  position: absolute; inset: 6px;
+  border: 1px solid oklch(78% 0.158 77 / 0.5);
+  border-radius: 50%;
+}
+
+/* Ticks */
+.tick-row {
+  position: relative;
+  height: 22px;
+  font-size: 0.68rem;
+  color: var(--smoke);
+  margin-bottom: var(--s-200);
+  font-variant-numeric: tabular-nums;
+}
+.tick {
+  position: absolute;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.tick::before {
+  content: '';
+  position: absolute;
+  left: 50%; top: -8px;
+  width: 1px; height: 5px;
+  background: var(--smoke);
+}
+.tick.major { color: var(--tan); font-weight: 600; }
+.tick.major::before { background: var(--tan); height: 7px; }
+
+/* Typed input, ledger style. */
+.typed-input {
+  margin: var(--s-200) 0 0;
+  display: flex;
+  align-items: center;
+  gap: var(--s-100);
+  justify-content: center;
+}
+.typed-input label {
+  font-size: 0.85rem;
+  color: var(--smoke);
+}
+.typed-input input {
+  font-family: var(--font-body);
+  font-size: 1rem;
+  width: 160px;
+  min-height: 44px;
+  padding: var(--s-75) var(--s-100);
+  background: var(--ink-2);
+  color: var(--parchment);
+  box-shadow: var(--edge);
+  border: none;
+  border-radius: 8px;
+  font-variant-numeric: tabular-nums;
+  transition: box-shadow 0.3s var(--curve);
+}
+.typed-input input:focus {
+  outline: none;
+  box-shadow: var(--edge-strong), 0 0 0 2px oklch(78% 0.158 77 / 0.4);
+}
+.typed-input input:disabled { opacity: 0.4; }
+
+.guess-buttons {
+  display: flex;
+  justify-content: center;
+  margin-top: var(--s-300);
+}
+
+/* Candle fallback progress (reduced motion only). */
+.candle-fallback { width: 72px; }
+.candle-fallback progress {
+  width: 100%; height: 10px;
+  appearance: none; -webkit-appearance: none;
+  background: var(--ink-3);
+  border-radius: 5px;
+}
+.candle-fallback progress::-webkit-fill-bar { background: var(--candle); border-radius: 5px; }
+.candle-fallback progress::-moz-progress-bar { background: var(--candle); border-radius: 5px; }
+
+.candle-svg { width: 72px; height: 110px; display: block; }
+
+/* Perfect bullseye: brighter, tighter. */
+.bullseye.perfect { border-color: var(--candle); }
+.bullseye.perfect::after { border-color: var(--candle); }
+
+/* ─── Reveal panel ───────────────────────────────────────────────────────── */
+
+.reveal-panel {
+  margin-top: var(--s-300);
+  text-align: center;
+  animation: reveal-rise 0.5s var(--curve);
+}
+@keyframes reveal-rise {
+  from { opacity: 0; transform: translateY(var(--s-200)); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.score-line {
+  font-family: var(--font-display);
+  font-size: clamp(1.8rem, 7vw, 2.4rem);
+  font-weight: 700;
+  color: var(--candle);
+  text-shadow: 0 0 22px oklch(78% 0.158 77 / 0.4);
+  margin: 0 0 var(--s-75);
+  font-variant-numeric: tabular-nums;
+}
+.score-line small { font-size: 0.5em; color: var(--smoke); font-weight: 500; }
+
+.truth-line {
+  font-size: 1.05rem;
+  color: var(--parchment);
+  margin: 0 0 var(--s-200);
+}
+.truth-line strong { color: var(--burgundy-lite); font-variant-numeric: tabular-nums; }
+
+.explanation {
+  color: var(--tan);
+  font-size: 0.95rem;
+  max-width: 480px;
+  margin: 0 auto var(--s-100);
+  font-variant-numeric: tabular-nums;
+}
+
+.verdict-note {
+  color: var(--smoke);
+  font-size: 0.85rem;
+  margin: 0 0 var(--s-100);
+}
+
+/* ─── Verdict / receipt ──────────────────────────────────────────────────── */
+
+.verdict-screen { text-align: center; padding-top: var(--s-200); }
+
+/* Staggered entrance: title and subtitle animate in with the overshoot spring. */
+@keyframes verdict-rise {
+  from { opacity: 0; transform: translateY(var(--s-200)) scale(0.96); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+.verdict-title {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: clamp(2rem, 8vw, 3rem);
+  margin: 0 0 var(--s-75);
+  text-wrap: balance;
+  animation: verdict-rise 0.65s var(--curve-overshoot) both;
+}
+.verdict-subtitle {
+  color: var(--tan);
+  margin: 0 0 var(--s-400);
+  font-size: 1.05rem;
+  animation: verdict-rise 0.65s var(--curve-overshoot) 0.1s both;
+}
+
+.receipt {
+  background: var(--parchment);
+  color: var(--ink);
+  border-radius: 4px;
+  padding: var(--s-300) var(--s-200);
+  max-width: 460px;
+  margin: 0 auto var(--s-300);
+  box-shadow:
+    0 2px 0 oklch(15% 0.028 75 / 0.4),
+    0 16px 40px oklch(10% 0.02 75 / 0.55);
+  text-align: left;
+  position: relative;
+}
+/* torn edge hint */
+.receipt::before, .receipt::after {
+  content: '';
+  position: absolute; left: 0; right: 0; height: 6px;
+}
+.receipt::before { top: -3px; background: radial-gradient(circle at 4px 3px, transparent 4px, var(--parchment) 4.5px); background-size: 8px 6px; }
+.receipt::after  { bottom: -3px; background: radial-gradient(circle at 4px 3px, transparent 4px, var(--parchment) 4.5px); background-size: 8px 6px; transform: scaleY(-1); }
+
+.receipt .receipt-head {
+  text-align: center;
+  font-variant: small-caps;
+  letter-spacing: 0.18em;
+  font-size: 0.85rem;
+  border-bottom: 1px dashed oklch(15% 0.028 75 / 0.3);
+  padding-bottom: var(--s-100);
+  margin-bottom: var(--s-100);
+}
+
+.receipt table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+.receipt th, .receipt td {
+  text-align: left;
+  padding: var(--s-50) 0;
+  border-bottom: 1px dashed oklch(15% 0.028 75 / 0.18);
+}
+.receipt th { font-weight: 600; font-size: 0.8rem; letter-spacing: 0.08em; font-variant: small-caps; }
+.receipt td.num, .receipt th.num { text-align: right; }
+
+.receipt tfoot td {
+  border-bottom: none;
+  border-top: 1px solid oklch(15% 0.028 75 / 0.4);
+  padding-top: var(--s-100);
+  font-weight: 700;
+  font-size: 1.05rem;
+}
+.receipt tfoot .total-score { color: var(--burgundy); }
+
+.receipt .receipt-foot {
+  margin-top: var(--s-200);
+  text-align: center;
+  font-size: 0.72rem;
+  color: oklch(15% 0.028 75 / 0.55);
+  letter-spacing: 0.08em;
+}
+
+.seed-line {
+  color: var(--smoke);
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+  margin-bottom: var(--s-100);
+}
+
+.verdict-actions {
+  display: flex;
+  gap: var(--s-100);
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+/* ─── Footer ─────────────────────────────────────────────────────────────── */
+
+.site-footer {
+  max-width: 680px;
+  width: 100%;
+  margin: 0 auto;
+  padding: var(--s-300) var(--s-200) var(--s-300);
+  color: var(--smoke);
+  font-size: 0.78rem;
+  border-top: 1px solid oklch(23% 0.04 80 / 0.6);
+}
+.site-footer p { margin: 0 0 var(--s-50); }
+.fine-print { letter-spacing: 0.04em; }
+
+/* ─── Save receipt button — wax-drip flash micro-interaction (bencho) ──── */
+
+@keyframes save-flash {
+  0%   { box-shadow: var(--edge), 0 0 0 0 oklch(41% 0.12 27 / 0.6); }
+  40%  { box-shadow: var(--edge), 0 0 0 10px oklch(41% 0.12 27 / 0); }
+  100% { box-shadow: var(--edge); }
+}
+.save-flash {
+  animation: save-flash 0.55s var(--curve) forwards;
+}
+
+/* ─── Reduced motion ─────────────────────────────────────────────────────── */
+
+@media (prefers-reduced-motion: reduce) {
+  body, .flicker-veil { animation: none !important; }
+  .flicker-veil { display: none; }
+  .ghost, .ghost.revealed, .truth-ghost, .bullseye,
+  .reveal-panel, .trail-puff, .tagline .word,
+  .verdict-title, .verdict-subtitle, .save-flash {
+    animation: none !important;
+    transition: none !important;
+  }
+  .truth-ghost { transform: none; opacity: 1; }
+  .tagline .word { color: var(--parchment); }
+  #fog { display: none; }
+}
+
+/* ─── Small screens (390px) ──────────────────────────────────────────────── */
+
+@media (max-width: 420px) {
+  .site-header { padding-top: var(--s-200); }
+  .docket { padding: var(--s-200); }
+  .typed-input { flex-wrap: wrap; }
+  .typed-input input { width: 100%; }
+  .btn-primary { width: 100%; }
+
+  /* Verdict actions: stack vertically, full width */
+  .verdict-actions {
+    flex-direction: column;
+    gap: var(--s-200);
+  }
+  .verdict-actions .btn-ghost { width: 100%; min-height: 48px; }
+
+  /* Receipt table: tighten columns */
+  .receipt { padding: var(--s-200) var(--s-100); }
+  .receipt th, .receipt td { font-size: 0.8rem; padding: var(--s-25) 0; }
+  .receipt th:first-child, .receipt td:first-child { width: 44px; }
+
+  /* Score line larger on small screens */
+  .score-line { font-size: clamp(1.6rem, 8vw, 2.4rem); }
+
+  /* Ghost drag: larger hit target */
+  .ghost { width: 52px; height: 64px; margin-left: -26px; }
+}
+
+/* Touch: ghost track uses touch-action: none (already set on .number-line)
+   but on very narrow viewports the line needs horizontal scrolling disabled. */
+@media (max-width: 360px) {
+  #screen { padding-inline: var(--s-100); }
+  .line-wrap { margin-inline: calc(-1 * var(--s-100)); }
+}
