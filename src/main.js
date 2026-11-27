@@ -63,7 +63,7 @@ function seedFromUrl() {
 // ─── Boot ────────────────────────────────────────────────────────────────────
 
 async function boot() {
-  const res = await fetch('/data/cpi.json');
+  const res = await fetch(`${import.meta.env.BASE_URL}data/cpi.json`);
   cpiData = await res.json();
   const [y, m] = cpiData.as_of.split('-').map(Number);
   const monthName = new Date(y, m - 1, 1).toLocaleString('en-US', { month: 'long' });
