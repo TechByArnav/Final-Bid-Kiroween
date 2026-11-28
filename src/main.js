@@ -72,17 +72,39 @@ async function boot() {
     cpiCredit.textContent += ' PLACEHOLDER DATA — regenerate via scripts/fetch-cpi.mjs.';
   }
 
-  fog = createFog(fogCanvas, seedFromUrl());
+  // Questions stay deterministic (seed in URL), but the fog differs each
+  // visit: XOR the low 20 bits of the clock into the fog seed only.
+  fog = createFog(fogCanvas, (seedFromUrl() ^ (Date.now() & 0xFFFFF)) >>> 0);
   renderTitle();
 }
 
 // ─── Title screen ────────────────────────────────────────────────────────────
+
+/** Static decorative candle for the title card (never the game timer). */
+const TITLE_CANDLE_SVG = `
+  <svg class="title-candle-svg" viewBox="0 0 32 52" aria-hidden="true">
+    <!-- flame: teardrop -->
+    <path d="M16 2 C 12.5 8 11 12 11.5 15.5 C 12 18.5 14 20 16 20 C 18 20 20 18.5 20.5 15.5 C 21 12 19.5 8 16 2 Z"
+          fill="var(--candle)"/>
+    <path d="M16 8 C 14.5 10.5 14 12.5 14.4 14.5 C 14.8 16.4 15.4 17 16 17 C 16.6 17 17.2 16.4 17.6 14.5 C 18 12.5 17.5 10.5 16 8 Z"
+          fill="oklch(93% 0.09 90)"/>
+    <!-- wick -->
+    <line x1="16" y1="20" x2="16" y2="23" stroke="oklch(25% 0.03 70)" stroke-width="1.5"/>
+    <!-- body: stubby candle -->
+    <rect x="10" y="23" width="12" height="26" rx="2.5" fill="var(--parchment-dim)"/>
+    <!-- drips -->
+    <path d="M10 27 q -1.5 4 0 7 q 1.5 -2 0 -7" fill="var(--parchment-dim)" opacity="0.8"/>
+    <path d="M22 29 q 1.5 5 0 9 q -1.5 -2.5 0 -9" fill="var(--parchment-dim)" opacity="0.7"/>
+    <!-- pool -->
+    <ellipse cx="16" cy="49.5" rx="9" ry="1.6" fill="var(--parchment-dim)" opacity="0.5"/>
+  </svg>`;
 
 function renderTitle() {
   screen.innerHTML = `
     <section class="title-screen">
       <p class="title-eyebrow">The auction house is open</p>
       <h2>Five lots. One verdict.<br>No second chances.</h2>
+      <div class="title-candle">${TITLE_CANDLE_SVG}</div>
       <p class="tagline" id="tagline"></p>
       <p class="title-rules">
         Each lot has a true value. Drag the ghost along the line, or type
@@ -108,6 +130,18 @@ function renderTitle() {
 
 // ─── Lot screen ─────────────────────────────────────────────────────────────
 
+/** Rubber stamp SVG for the docket corner. */
+const docketStamp = (n) => `
+  <svg class="docket-stamp" viewBox="0 0 52 52" aria-hidden="true">
+    <circle cx="26" cy="26" r="24" fill="none" stroke="var(--ink)" stroke-width="1.5"/>
+    <circle cx="26" cy="26" r="20" fill="none" stroke="var(--ink)" stroke-width="0.75" stroke-dasharray="2 2"/>
+    <text x="26" y="22" text-anchor="middle" fill="var(--ink)"
+          font-family="Cormorant Garamond, serif" font-size="6"
+          font-variant="small-caps" letter-spacing="1.5">Lot</text>
+    <text x="26" y="35" text-anchor="middle" fill="var(--ink)"
+          font-family="Cormorant Garamond, serif" font-size="13" font-weight="700">${n}</text>
+  </svg>`;
+
 function renderLot() {
   const lot = state.lots[state.currentLot];
   const bounds = boundsForTruth(lot.truth);
@@ -115,11 +149,20 @@ function renderLot() {
   history.replaceState(null, '', `?seed=${state.seed}`);
 
   const isLast = state.currentLot === state.lots.length - 1;
+  const totalLots = state.lots.length;
+  const currentLot = state.currentLot;
+
+  const dots = Array.from({ length: totalLots }, (_, i) =>
+    `<span class="lot-dot ${i < currentLot ? 'done' : i === currentLot ? 'current' : ''}"></span>`
+  ).join('');
 
   screen.innerHTML = `
     <section class="lot-screen">
       <div class="lot-topbar">
-        <p class="lot-count">Lot ${state.currentLot + 1} of ${state.lots.length}</p>
+        <div class="lot-progress" aria-label="Lot ${currentLot + 1} of ${totalLots}">
+          <span class="lot-progress-label">Lot ${currentLot + 1} of ${totalLots}</span>
+          <div class="lot-dots" aria-hidden="true">${dots}</div>
+        </div>
         <div class="candle-slot" id="candle-slot">
           ${REDUCED
             ? `<div class="candle-fallback"><progress id="candle-progress" max="${LOT_DURATION_MS}" value="0" aria-label="Candle"></progress></div>`
@@ -129,6 +172,7 @@ function renderLot() {
 
       <article class="docket">
         <div class="docket-rule"><span>Auction docket</span><span>Lot ${state.currentLot + 1}</span></div>
+        ${docketStamp(state.currentLot + 1)}
         <p class="lot-question">${lot.question}</p>
       </article>
 
@@ -148,15 +192,19 @@ function renderLot() {
           <div class="line-track"></div>
           <div id="bullseye" class="bullseye" aria-hidden="true"></div>
           <div id="truth-ghost" class="truth-ghost" aria-hidden="true">${GHOST_SVG}</div>
+           <div id="truth-tag" class="truth-tag" aria-hidden="true"></div>
           <div id="ghost" class="ghost" aria-hidden="true">${GHOST_SVG}</div>
         </div>
       </div>
       <div class="tick-row" id="tick-row" aria-hidden="true"></div>
 
-      <div class="typed-input" id="typed-wrap">
-        <label for="typed-guess">Or enter the figure directly:</label>
-        <input id="typed-guess" type="number" step="any" inputmode="decimal"
-               placeholder="${lot.unit === 'years' ? 'years' : 'amount'}">
+      <div class="typed-wrap" id="typed-wrap">
+        <button class="typed-toggle" id="typed-toggle" aria-expanded="false" aria-controls="typed-field">Enter a figure</button>
+        <div class="typed-field" id="typed-field" hidden>
+          <label for="typed-guess">Figure:</label>
+          <input id="typed-guess" type="number" step="any" inputmode="decimal"
+                 placeholder="${lot.unit === 'years' ? 'years' : 'amount'}">
+        </div>
       </div>
 
       <div class="guess-buttons" id="guess-buttons">
@@ -164,7 +212,7 @@ function renderLot() {
       </div>
 
       <div id="reveal-panel" class="reveal-panel hidden">
-        <p class="score-line"><span id="reveal-score"></span><small> / 100</small></p>
+        <p class="score-line"><span id="reveal-score">0</span><small> / 100</small></p>
         <p class="truth-line" id="reveal-truth"></p>
         <p class="explanation" id="reveal-explanation"></p>
         <p class="verdict-note" id="reveal-note"></p>
@@ -175,8 +223,11 @@ function renderLot() {
   const line = document.getElementById('number-line');
   const ghost = document.getElementById('ghost');
   const truthGhost = document.getElementById('truth-ghost');
+  const truthTag = document.getElementById('truth-tag');
   const bullseye = document.getElementById('bullseye');
   const typed = document.getElementById('typed-guess');
+  const typedToggle = document.getElementById('typed-toggle');
+  const typedField = document.getElementById('typed-field');
   const readout = document.getElementById('guess-readout');
   const submitBtn = document.getElementById('btn-submit');
   const panel = document.getElementById('reveal-panel');
@@ -188,6 +239,15 @@ function renderLot() {
     candleEl = createCandle();
     candleSlot.appendChild(candleEl);
   }
+
+  // Typed-input toggle (mobile: collapsed behind the button).
+  typedToggle.addEventListener('click', () => {
+    const nowShown = typedField.hasAttribute('hidden');
+    typedToggle.setAttribute('aria-expanded', String(nowShown));
+    if (nowShown) typedField.removeAttribute('hidden');
+    else typedField.setAttribute('hidden', '');
+    if (nowShown) typed.focus();
+  });
 
   // Screen-reader live announcement for the guess.
   let announceTimer = null;
@@ -244,14 +304,21 @@ function renderLot() {
 
   const updateGuess = (value, { fromDrag = false } = {}) => {
     if (state.phase !== 'lot') return;
-    state = setGuess(state, value);
+    // Clamp to the line's bounds; typed input may exceed them.
+    const clamped = Math.max(bounds.lo, Math.min(bounds.hi, value));
+    state = setGuess(state, clamped);
     readout.textContent = formatGuess(lot, state.guess);
     typed.value = fmtPlain(state.guess);
     positionGhost();
     announceGuess();
+
+    // End-of-travel feedback: glow when within 1% of either bound.
+    const w = line.clientWidth || 600;
+    const x = valueToX(state.guess, bounds, w);
+    ghost.classList.toggle('ghost-at-limit', x <= w * 0.01 || x >= w * 0.99);
+
     if (fromDrag) {
-      const w = line.clientWidth || 600;
-      spawnPuff(valueToX(state.guess, bounds, w));
+      spawnPuff(x);
       maybeBlip();
     }
   };
@@ -264,12 +331,16 @@ function renderLot() {
   line.addEventListener('pointerdown', (e) => {
     if (state.phase !== 'lot') return;
     line.setPointerCapture(e.pointerId);
+    ghost.style.animationPlayState = 'paused'; // float pauses while dragging
     updateGuess(xToValue(xFromEvent(e), bounds, line.clientWidth || 600), { fromDrag: true });
   });
   line.addEventListener('pointermove', (e) => {
     if (state.phase !== 'lot' || !line.hasPointerCapture?.(e.pointerId)) return;
     updateGuess(xToValue(xFromEvent(e), bounds, line.clientWidth || 600), { fromDrag: true });
   });
+  const resumeFloat = () => { ghost.style.animationPlayState = 'running'; };
+  line.addEventListener('pointerup', resumeFloat);
+  line.addEventListener('lostpointercapture', resumeFloat);
 
   // Keyboard slider.
   line.addEventListener('keydown', (e) => {
@@ -286,6 +357,12 @@ function renderLot() {
       e.preventDefault();
     } else if (e.key === 'End') {
       updateGuess(bounds.hi);
+      e.preventDefault();
+    } else if (e.key === 'Enter') {
+      stopTimer();
+      state = submitGuess(state);
+      sfx.bell();
+      doReveal();
       e.preventDefault();
     }
   });
@@ -305,45 +382,36 @@ function renderLot() {
 
   onTimerExpire = doReveal;
 
+  // Reveal sequence. Guarded so the timer, the submit button, and the
+  // Enter key can each fire it without double-starting.
+  let revealStarted = false;
+
+  function countUpScore(el, target, durationMs) {
+    if (REDUCED || target === 0) { el.textContent = String(target); return; }
+    const t0 = performance.now();
+    const frame = (now) => {
+      const t = Math.min(1, (now - t0) / durationMs);
+      el.textContent = String(Math.round(target * t));
+      if (t < 1) requestAnimationFrame(frame);
+      else el.textContent = String(target);
+    };
+    requestAnimationFrame(frame);
+  }
+
   function doReveal() {
-    if (state.phase !== 'reveal') return; // guard double-calls
+    if (revealStarted) return;
+    if (state.phase !== 'reveal') return;
+    revealStarted = true;
+    stopTimer();
+
     const guess = state.guesses[state.currentLot];
     const score = state.lotScores[state.currentLot];
     const w = line.clientWidth || 600;
     const gx = valueToX(guess, bounds, w);
     const tx = valueToX(lot.truth, bounds, w);
 
-    // Both ghosts on the line; truth ghost springs in.
-    ghost.style.left = `${gx}px`;
-    ghost.style.animation = 'none'; // stop the idle float
-    truthGhost.style.left = `${tx}px`;
-    requestAnimationFrame(() => truthGhost.classList.add('revealed'));
-
-    // Bullseye ring: tight + bright when close, wide + faint when far.
-    const ratio = Math.max(guess, lot.truth) / Math.min(guess, lot.truth);
-    const closeness = Math.max(0, Math.min(1,
-      1 - (Math.log(ratio) / Math.log(2.5))));  // 1 = perfect
-    const size = 68 - closeness * 40;           // 28px perfect, 68px worst
-    bullseye.style.left = `${tx}px`;
-    bullseye.style.width = `${size}px`;
-    bullseye.style.height = `${size}px`;
-    bullseye.classList.toggle('perfect', score === 100);
-    requestAnimationFrame(() => bullseye.classList.add('revealed'));
-
-    // Disable input.
-    submitBtn.disabled = true;
-    typed.disabled = true;
-    line.setAttribute('aria-disabled', 'true');
-    line.removeAttribute('tabindex');
-
-    const truthLabel = lot.unit === 'years' ? `${fmtPlain(lot.truth)} years` : fmtMoney(lot.truth);
-    document.getElementById('reveal-score').textContent = String(score);
-    document.getElementById('reveal-truth').innerHTML =
-      `The assessed value: <strong>${truthLabel}</strong>.`;
-    document.getElementById('reveal-explanation').textContent = lot.explanation;
-    document.getElementById('reveal-note').textContent =
-      state.timedOut ? 'The candle burned out; your standing appraisal was entered.' : '';
-
+    // ── Wire next-button immediately so programmatic clicks work at any
+    //    time (the test helper clicks before the stagger timeouts elapse).
     const nextBtn = document.getElementById('btn-next');
     nextBtn.textContent = isLast ? 'Render the verdict' : 'Next lot';
     nextBtn.addEventListener('click', () => {
@@ -351,8 +419,95 @@ function renderLot() {
       if (state.phase === 'verdict') renderVerdict();
       else { sfx.creak(); renderLot(); }
     });
-    panel.classList.remove('hidden');
-    nextBtn.focus();
+
+    // ── Populate content fields immediately (panel revealed on schedule). ──
+    const truthLabel = lot.unit === 'years' ? `${fmtPlain(lot.truth)} years` : fmtMoney(lot.truth);
+    document.getElementById('reveal-truth').innerHTML =
+      `The assessed value: <strong>${truthLabel}</strong>.`;
+    document.getElementById('reveal-explanation').textContent = lot.explanation;
+    document.getElementById('reveal-note').textContent =
+      state.timedOut ? 'The candle burned out; your standing appraisal was entered.' : '';
+
+    // ── Disable input immediately. ──────────────────────────────────────────
+    submitBtn.disabled = true;
+    typed.disabled = true;
+    typedToggle.disabled = true;
+    line.setAttribute('aria-disabled', 'true');
+    line.removeAttribute('tabindex');
+
+    const revealVisuals = () => {
+      // Position ghosts.
+      ghost.style.left = `${gx}px`;
+      ghost.style.animation = 'none';
+      truthGhost.style.left = `${tx}px`;
+      requestAnimationFrame(() => truthGhost.classList.add('revealed'));
+
+      // Floating price tag above the truth ghost.
+      truthTag.style.left = `${tx}px`;
+      truthTag.textContent = truthLabel;
+      requestAnimationFrame(() => truthTag.classList.add('revealed'));
+
+      // Bullseye ring: tight + bright when close, wide + faint when far.
+      const ratio = Math.max(guess, lot.truth) / Math.min(guess, lot.truth);
+      const closeness = Math.max(0, Math.min(1,
+        1 - (Math.log(ratio) / Math.log(2.5))));  // 1 = perfect
+      const size = 68 - closeness * 40;           // 28px perfect, 68px worst
+      bullseye.style.left = `${tx}px`;
+      bullseye.style.width = `${size}px`;
+      bullseye.style.height = `${size}px`;
+      bullseye.classList.toggle('perfect', score === 100);
+      requestAnimationFrame(() => bullseye.classList.add('revealed'));
+    };
+
+    // ── Capture element refs once: the screen may be replaced (fast
+    //    advance) before the staggered timeouts fire. ────────────────────────
+    const scoreEl = document.getElementById('reveal-score');
+
+    if (REDUCED) {
+      revealVisuals();
+      scoreEl.textContent = String(score);
+      panel.classList.remove('hidden');
+      panel.classList.add('reveal-step-2');
+      nextBtn.focus();
+      return;
+    }
+
+    // t=0: truth ghost springs in.
+    ghost.style.left = `${gx}px`;
+    ghost.style.animation = 'none';
+    truthGhost.style.left = `${tx}px`;
+    requestAnimationFrame(() => truthGhost.classList.add('revealed'));
+
+    // Floating price tag above the truth ghost (fades in after the ghost lands).
+    truthTag.style.left = `${tx}px`;
+    truthTag.textContent = truthLabel;
+    requestAnimationFrame(() => truthTag.classList.add('revealed'));
+
+    // t=600ms: bullseye pulses in.
+    setTimeout(() => {
+      const ratio = Math.max(guess, lot.truth) / Math.min(guess, lot.truth);
+      const closeness = Math.max(0, Math.min(1,
+        1 - (Math.log(ratio) / Math.log(2.5))));
+      const size = 68 - closeness * 40;
+      bullseye.style.left = `${tx}px`;
+      bullseye.style.width = `${size}px`;
+      bullseye.style.height = `${size}px`;
+      bullseye.classList.toggle('perfect', score === 100);
+      requestAnimationFrame(() => bullseye.classList.add('revealed'));
+    }, 600);
+
+    // t=800ms: panel appears, score counts up over 400ms.
+    setTimeout(() => {
+      scoreEl.textContent = '0';
+      panel.classList.remove('hidden');
+      countUpScore(scoreEl, score, 400);
+    }, 800);
+
+    // t=1200ms: truth copy and next button fade in (CSS stagger).
+    setTimeout(() => {
+      panel.classList.add('reveal-step-2');
+      nextBtn.focus();
+    }, 1200);
   }
 
   requestAnimationFrame(() => { renderTicks(); positionGhost(); });
@@ -425,8 +580,20 @@ function renderVerdict() {
       <td class="num">${guessLabel}</td>
       <td class="num">${truthLabel}</td>
       <td class="num total-score">${score}</td>
+      <td class="bar-cell"><div class="accuracy-bar" style="width: ${score}%"></div></td>
     </tr>`;
   }).join('');
+
+  const perfectSeal = total === MAX_SCORE
+    ? `<div class="perfect-seal" aria-label="Perfect score">
+        <svg viewBox="0 0 60 60" aria-hidden="true">
+          <circle cx="30" cy="30" r="28" fill="oklch(28% 0.12 20)" opacity="0.9"/>
+          <circle cx="30" cy="30" r="23" fill="none" stroke="oklch(78% 0.158 77)" stroke-width="1.5" stroke-dasharray="3 2"/>
+          <text x="30" y="27" text-anchor="middle" font-family="Cormorant Garamond, serif" font-size="7" fill="oklch(78% 0.158 77)" font-variant="small-caps" letter-spacing="1">perfect</text>
+          <text x="30" y="37" text-anchor="middle" font-family="Cormorant Garamond, serif" font-size="10" fill="oklch(78% 0.158 77)" font-weight="600">500</text>
+        </svg>
+      </div>`
+    : '';
 
   screen.innerHTML = `
     <section class="verdict-screen">
@@ -437,20 +604,21 @@ function renderVerdict() {
         <div class="receipt-head">Final Bid Auction House<br>Verdict of the Appraisal</div>
         <table>
           <thead>
-            <tr><th>Lot</th><th class="num">Appraisal</th><th class="num">Assessed</th><th class="num">Score</th></tr>
+            <tr><th>Lot</th><th class="num">Appraisal</th><th class="num">Assessed</th><th class="num">Score</th><th class="bar-cell"></th></tr>
           </thead>
           <tbody>${rows}</tbody>
           <tfoot>
-            <tr><td colspan="3">Total</td><td class="num total-score">${total} / ${MAX_SCORE}</td></tr>
+            <tr><td colspan="4">Total</td><td class="num total-score">${total} / ${MAX_SCORE}</td><td class="bar-cell"></td></tr>
           </tfoot>
         </table>
         <div class="receipt-foot">
           Seed ${state.seed} · replay the auction with the same address<br>
           Thank you for your custom. The house closes at dawn.
         </div>
+        ${perfectSeal}
       </article>
 
-      <p class="seed-line">Auction seed: ${state.seed}</p>
+      <p class="seed-line">Auction seed: <button class="copy-seed" id="btn-copy-seed" title="Copy replay link">${state.seed}</button></p>
 
       <div class="verdict-actions">
         <button id="btn-save-receipt" class="btn-ghost">Save receipt</button>
@@ -460,6 +628,20 @@ function renderVerdict() {
       <!-- Off-screen canvas used for PNG export only (not visible). -->
       <canvas id="receipt-canvas" aria-hidden="true" style="display:none"></canvas>
     </section>`;
+
+  // ── Copy replay link ─────────────────────────────────────────────────────
+  const copyBtn = document.getElementById('btn-copy-seed');
+  copyBtn.addEventListener('click', async () => {
+    const original = String(state.seed);
+    try {
+      await navigator.clipboard.writeText(location.href);
+      copyBtn.textContent = 'Copied';
+    } catch {
+      // Clipboard unavailable (e.g. non-secure context); show the fallback.
+      copyBtn.textContent = location.href;
+    }
+    setTimeout(() => { copyBtn.textContent = original; }, 1600);
+  });
 
   // ── Receipt PNG export (impeccable: await fonts before drawing) ──────────
   const saveBtn = document.getElementById('btn-save-receipt');

@@ -58,6 +58,12 @@
 
 html { height: 100%; }
 
+/* Door-creak entrance: fade in from ink on first load. */
+@keyframes page-enter {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
 body {
   margin: 0;
   min-height: 100dvh;
@@ -70,6 +76,7 @@ body {
   display: flex;
   flex-direction: column;
   overflow-x: hidden;
+  animation: page-enter 1.5s var(--curve) both;
 }
 
 /* Candle-flicker: a fixed veil whose opacity breathes.
@@ -213,6 +220,23 @@ body {
   margin-inline: auto;
 }
 
+/* Decorative title candle — static, never the game timer. */
+.title-candle {
+  display: block;
+  margin: 0 auto var(--s-300);
+  width: 32px;
+  height: 52px;
+  opacity: 0.75;
+}
+.title-candle-svg { display: block; width: 100%; height: 100%; }
+
+/* Begin button: candlelight pulse glow. Applied only to #btn-begin. */
+@keyframes btn-pulse {
+  0%, 100% { box-shadow: var(--edge), 0 0 0 0 oklch(78% 0.158 77 / 0.0); }
+  50%       { box-shadow: var(--edge), 0 0 20px 4px oklch(78% 0.158 77 / 0.3); }
+}
+#btn-begin { animation: btn-pulse 4s var(--curve) infinite; }
+
 /* B11 tagline reveal: words start muted, activate in reading order. */
 .tagline {
   font-family: var(--font-display);
@@ -296,13 +320,18 @@ button {
   margin-bottom: var(--s-200);
 }
 
-.lot-count {
-  margin: 0;
-  color: var(--tan);
-  font-size: 0.95rem;
-  font-variant: small-caps;
-  letter-spacing: 0.12em;
+/* Lot progress dots */
+.lot-progress { display: flex; flex-direction: column; gap: var(--s-25); }
+.lot-progress-label { color: var(--tan); font-size: 0.85rem; font-variant: small-caps; letter-spacing: 0.12em; margin: 0; }
+.lot-dots { display: flex; gap: var(--s-75); align-items: center; }
+.lot-dot {
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: var(--ink-3);
+  transition: background 0.3s var(--curve), transform 0.3s var(--curve-overshoot);
 }
+.lot-dot.done { background: var(--smoke); }
+.lot-dot.current { background: var(--candle); transform: scale(1.3); box-shadow: 0 0 6px oklch(78% 0.158 77 / 0.5); }
 
 /* The candle sits top-right, absolute inside the lot screen. */
 .candle-slot {
@@ -313,6 +342,7 @@ button {
 
 /* Docket: the parchment question card. */
 .docket {
+  position: relative;
   background: var(--parchment);
   color: var(--ink);
   border-radius: 16px;                     /* B3 outer */
@@ -323,6 +353,17 @@ button {
     0 12px 32px oklch(10% 0.02 75 / 0.5),
     0 0 60px oklch(78% 0.158 77 / 0.07);  /* faint candle halo */
   margin-bottom: var(--s-300);
+}
+
+/* Rubber stamp in top-right corner (25% opacity on parchment). */
+.docket-stamp {
+  position: absolute;
+  top: var(--s-200);
+  right: var(--s-200);
+  width: 52px;
+  height: 52px;
+  opacity: 0.22;
+  pointer-events: none;
 }
 
 .docket .docket-rule {
@@ -423,6 +464,12 @@ button {
 }
 .ghost { animation: ghost-float 3.4s var(--curve) infinite; }
 
+/* End-of-travel limit feedback: reddish-orange glow. */
+.ghost.ghost-at-limit {
+  filter: drop-shadow(0 0 10px oklch(60% 0.18 45 / 0.9))
+         drop-shadow(0 0 22px oklch(60% 0.18 45 / 0.5));
+}
+
 /* Smoke smear: fading puffs left behind while dragging. */
 .trail-puff {
   position: absolute;
@@ -463,6 +510,34 @@ button {
 .truth-ghost svg { display: block; width: 100%; height: 100%; }
 .truth-ghost .ghost-body { fill: oklch(41% 0.120 27 / 0.85); }
 .truth-ghost .ghost-eyes { fill: var(--candle); }
+
+/* Floating price tag above the truth ghost (appears on reveal). */
+.truth-tag {
+  position: absolute;
+  top: 4px;
+  width: max-content;
+  padding: 2px 8px;
+  font-family: var(--font-display);
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  background: var(--parchment);
+  border: 1px solid oklch(25% 0.03 70 / 0.25);
+  border-radius: 6px;
+  box-shadow: 0 2px 8px oklch(0% 0 0 / 0.35);
+  transform: translateX(-50%) translateY(-6px);
+  opacity: 0;
+  transition:
+    opacity 0.35s var(--curve) 0.6s,
+    transform 0.35s var(--curve) 0.6s;
+  pointer-events: none;
+  z-index: 3;
+  white-space: nowrap;
+}
+.truth-tag.revealed {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
 
 /* Bullseye ring around the truth ghost. */
 .bullseye {
@@ -511,19 +586,30 @@ button {
 .tick.major { color: var(--tan); font-weight: 600; }
 .tick.major::before { background: var(--tan); height: 7px; }
 
-/* Typed input, ledger style. */
-.typed-input {
-  margin: var(--s-200) 0 0;
-  display: flex;
+/* Typed input, ledger style — collapsed behind a toggle on small screens. */
+.typed-wrap { margin: var(--s-200) 0 0; }
+
+.typed-toggle {
+  display: none; /* hidden on desktop */
+  background: transparent; box-shadow: var(--edge);
+  border: none; border-radius: 8px; color: var(--smoke);
+  font-size: 0.85rem; padding: var(--s-75) var(--s-200);
+  min-height: 44px; cursor: pointer; width: 100%;
+  transition: color 0.3s var(--curve);
+}
+.typed-toggle:hover { color: var(--parchment); }
+
+.typed-field {
+  display: flex;               /* overrides the hidden attribute on desktop */
   align-items: center;
   gap: var(--s-100);
   justify-content: center;
 }
-.typed-input label {
+.typed-field label {
   font-size: 0.85rem;
   color: var(--smoke);
 }
-.typed-input input {
+.typed-field input {
   font-family: var(--font-body);
   font-size: 1rem;
   width: 160px;
@@ -537,11 +623,19 @@ button {
   font-variant-numeric: tabular-nums;
   transition: box-shadow 0.3s var(--curve);
 }
-.typed-input input:focus {
+.typed-field input:focus {
   outline: none;
   box-shadow: var(--edge-strong), 0 0 0 2px oklch(78% 0.158 77 / 0.4);
 }
-.typed-input input:disabled { opacity: 0.4; }
+.typed-field input:disabled { opacity: 0.4; }
+
+@media (max-width: 480px) {
+  .typed-toggle { display: block; }
+  .typed-field { margin-top: var(--s-100); }
+  .typed-field[hidden] { display: none; }
+  .typed-field { flex-wrap: wrap; }
+  .typed-field input { width: 100%; }
+}
 
 .guess-buttons {
   display: flex;
@@ -571,13 +665,9 @@ button {
 .reveal-panel {
   margin-top: var(--s-300);
   text-align: center;
-  animation: reveal-rise 0.5s var(--curve);
-}
-@keyframes reveal-rise {
-  from { opacity: 0; transform: translateY(var(--s-200)); }
-  to   { opacity: 1; transform: translateY(0); }
 }
 
+/* Score line is immediately visible when panel appears. */
 .score-line {
   font-family: var(--font-display);
   font-size: clamp(1.8rem, 7vw, 2.4rem);
@@ -588,6 +678,28 @@ button {
   font-variant-numeric: tabular-nums;
 }
 .score-line small { font-size: 0.5em; color: var(--smoke); font-weight: 500; }
+
+/* Truth line, explanation, verdict note and next button fade in on reveal-step-2. */
+.truth-line,
+.explanation,
+.verdict-note,
+#btn-next {
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity 0.4s var(--curve), transform 0.4s var(--curve);
+}
+.truth-line     { transition-delay: 0s; }
+.explanation    { transition-delay: 0.08s; }
+.verdict-note   { transition-delay: 0.16s; }
+#btn-next       { transition-delay: 0.24s; }
+
+.reveal-panel.reveal-step-2 .truth-line,
+.reveal-panel.reveal-step-2 .explanation,
+.reveal-panel.reveal-step-2 .verdict-note,
+.reveal-panel.reveal-step-2 #btn-next {
+  opacity: 1;
+  transform: translateY(0);
+}
 
 .truth-line {
   font-size: 1.05rem;
@@ -696,6 +808,35 @@ button {
   letter-spacing: 0.08em;
 }
 
+/* Accuracy bars in the receipt table. */
+.bar-cell { width: 60px; padding-left: 8px !important; }
+.accuracy-bar { height: 6px; background: var(--candle); border-radius: 3px; opacity: 0.7; }
+
+/* Copy-seed button. */
+.copy-seed {
+  background: none;
+  border: none;
+  color: var(--candle);
+  font-variant-numeric: tabular-nums;
+  font-size: inherit;
+  cursor: pointer;
+  padding: 0;
+  text-decoration: underline dotted;
+  font-family: var(--font-body);
+}
+
+/* Perfect score wax seal. */
+.perfect-seal {
+  position: absolute; bottom: var(--s-300); right: var(--s-200);
+  width: 60px; height: 60px;
+  animation: seal-stamp 0.4s var(--curve-overshoot) 0.6s both;
+  pointer-events: none;
+}
+@keyframes seal-stamp {
+  from { transform: scale(0) rotate(-20deg); opacity: 0; }
+  to   { transform: scale(1) rotate(0deg); opacity: 1; }
+}
+
 .seed-line {
   color: var(--smoke);
   font-size: 0.85rem;
@@ -724,6 +865,16 @@ button {
 .site-footer p { margin: 0 0 var(--s-50); }
 .fine-print { letter-spacing: 0.04em; }
 
+/* Disclaimer: visually separated by a hairline rule. */
+.disclaimer {
+  margin-top: var(--s-200) !important;
+  padding-top: var(--s-100);
+  border-top: 1px solid oklch(23% 0.04 80 / 0.3);
+  font-size: 0.72rem;
+  color: oklch(55% 0.018 80 / 0.7);
+  letter-spacing: 0.03em;
+}
+
 /* ─── Save receipt button — wax-drip flash micro-interaction (bencho) ──── */
 
 @keyframes save-flash {
@@ -742,13 +893,25 @@ button {
   .flicker-veil { display: none; }
   .ghost, .ghost.revealed, .truth-ghost, .bullseye,
   .reveal-panel, .trail-puff, .tagline .word,
-  .verdict-title, .verdict-subtitle, .save-flash {
+  .verdict-title, .verdict-subtitle, .save-flash,
+  #btn-begin, .perfect-seal, .truth-tag {
     animation: none !important;
     transition: none !important;
   }
   .truth-ghost { transform: none; opacity: 1; }
   .tagline .word { color: var(--parchment); }
   #fog { display: none; }
+  /* Reveal step-2 children: show immediately without transition. */
+  .truth-line,
+  .explanation,
+  .verdict-note,
+  #btn-next {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+  /* Perfect seal: visible without animation. */
+  .perfect-seal { opacity: 1; transform: none; }
 }
 
 /* ─── Small screens (390px) ──────────────────────────────────────────────── */
@@ -756,8 +919,6 @@ button {
 @media (max-width: 420px) {
   .site-header { padding-top: var(--s-200); }
   .docket { padding: var(--s-200); }
-  .typed-input { flex-wrap: wrap; }
-  .typed-input input { width: 100%; }
   .btn-primary { width: 100%; }
 
   /* Verdict actions: stack vertically, full width */
