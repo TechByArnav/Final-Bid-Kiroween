@@ -95,3 +95,16 @@ export function advanceLot(state) {
 export function totalScore(state) {
   return scoreRound(state.lotScores);
 }
+
+/**
+ * Derive a deterministic daily seed from the UTC date.
+ * Returns the same 32-bit integer for every caller on the same UTC day.
+ * yyyymmdd fits safely in a 32-bit uint through year 9999.
+ */
+export function dailySeed() {
+  const now = new Date();
+  const y = now.getUTCFullYear();
+  const m = String(now.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(now.getUTCDate()).padStart(2, '0');
+  return Number(`${y}${m}${d}`) >>> 0;
+}

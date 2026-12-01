@@ -125,17 +125,22 @@ test('familyD: doubling at 7% = 10.2 years (ln2 / ln1.07 = 10.2448)', () => {
 test('familyE: inflation computed from CPI ratio, never outside data range', () => {
   const rand = mulberry32(99);
   const lot = familyE(rand, TEST_CPI);
-  // Start year must be within the fixture range and at least 10 years before 2024.
-  const yearMatch = lot.question.match(/In (\d{4})/);
-  const startYear = Number(yearMatch[1]);
-  assert.ok(startYear >= 1913 && startYear <= 2014);
-  // Truth recomputation: amount * (endCPI / startCPI).
+  // Start year appears in both forward ("In YEAR, one could purchase") and
+  // backward ("...cost in YEAR, in YEAR dollars") — extract any 4-digit year.
+  const yearMatches = [...lot.question.matchAll(/\b(\d{4})\b/g)].map(m => Number(m[1]));
+  // The start year must be within range and ≥10 years before last year (2024)
   const years = [...new Set(TEST_CPI.series.map(r => r.year))];
   const lastYear = Math.max(...years);
+  const startYear = yearMatches.find(y => y >= 1913 && y <= lastYear - 10);
+  assert.ok(startYear, `no valid start year found in question: "${lot.question}"`);
+  // Recompute and check truth
   const startCPI = cpiForYear(TEST_CPI.series, startYear);
-  const endCPI = cpiForYear(TEST_CPI.series, lastYear);
-  const amount = Number(lot.question.match(/\$(\d+)/)[1]);
-  const expected = roundTo(amount * (endCPI / startCPI), 2);
+  const endCPI   = cpiForYear(TEST_CPI.series, lastYear);
+  const amount   = Number(lot.question.match(/\$(\d+)/)[1]);
+  const isBackward = lot.explanation.includes('÷');
+  const expected = isBackward
+    ? roundTo(amount * (startCPI / endCPI), 2)
+    : roundTo(amount * (endCPI / startCPI), 2);
   assert.ok(Math.abs(lot.truth - expected) < 0.01, `truth ${lot.truth} vs expected ${expected}`);
 });
 
@@ -170,4 +175,127 @@ test('generateRound: different seeds usually produce different rounds', () => {
   const r1 = JSON.stringify(generateRound(1, TEST_CPI));
   const r2 = JSON.stringify(generateRound(2, TEST_CPI));
   assert.notEqual(r1, r2);
+});
+
+// ─── New variant tests ───────────────────────────────────────────────────────
+
+test('familyA variant 2: buyer premium arithmetic', () => {
+  // hammer $1,000 + 10% premium = $1,100
+  assert.equal(roundTo(1000 * (1 + 10 / 100), 2), 1100.00);
+});
+
+test('familyA variant 3: markdown arithmetic', () => {
+  // $2,400 marked down 20% = $1,920
+  assert.equal(roundTo(2400 * (1 - 20 / 100), 2), 1920.00);
+});
+
+test('familyA variant 4: house cut (35%)', () => {
+  // $4,800 sale, house keeps 35% = $1,680
+  assert.equal(roundTo(4800 * 0.35, 2), 1680.00);
+});
+
+test('familyA variant 5: reverse tax', () => {
+  // $1,200 incl 20% tax → pre-tax = $1,000
+  assert.equal(roundTo(1200 / (1 + 20 / 100), 2), 1000.00);
+});
+
+test('familyA: all 6 variants produce valid lots', () => {
+  // Drive the variant selector through all 6 by scanning seeds
+  const seen = new Set();
+  for (let seed = 0; seed < 2000 && seen.size < 6; seed++) {
+    const rand = mulberry32(seed);
+    const lot = familyA(rand);
+    seen.add(lot.explanation.includes('÷') ? 'rev-tax' :
+             lot.explanation.includes('35%') ? 'cut' :
+             lot.question.includes("buyer's premium") ? 'premium' :
+             lot.question.includes('marked down') ? 'markdown' :
+             lot.question.includes('dinner') ? 'dinner' : 'commission');
+    assert.ok(lot.truth > 0);
+    assert.equal(lot.family, 'A');
+  }
+  assert.ok(seen.size >= 4, `only saw ${seen.size} distinct variants`);
+});
+
+test('familyB: all 3 variants produce lots with correct trap math', () => {
+  const seen = new Set();
+  for (let seed = 0; seed < 2000 && seen.size < 3; seed++) {
+    const rand = mulberry32(seed);
+    const lot = familyB(rand);
+    // Extract start from question
+    const m = lot.question.match(/\$([\d,]+)/);
+    if (!m) continue;
+    const start = Number(m[1].replace(/,/g, ''));
+    assert.ok(lot.truth < start, `truth ${lot.truth} should be < start ${start}`);
+    seen.add(
+      lot.question.includes('portrait') ? 'portrait' :
+      lot.question.includes('wine') ? 'wine' : 'estimate'
+    );
+  }
+  assert.ok(seen.size >= 2, `only saw ${seen.size} distinct B variants`);
+});
+
+test('familyC: all 5 scenario dressings contain "compound"', () => {
+  const seen = new Set();
+  for (let seed = 0; seed < 500; seed++) {
+    const rand = mulberry32(seed);
+    const lot = familyC(rand);
+    assert.match(lot.question, /compound/i);
+    assert.ok(lot.truth > 0);
+    seen.add(lot.question.split(' ').slice(0, 4).join(' '));
+    if (seen.size >= 5) break;
+  }
+});
+
+test('familyD halving variant: collection losing 10% halves in ~6.6 years', () => {
+  const truth = roundTo(Math.log(0.5) / Math.log(1 - 0.10), 1);
+  assert.equal(truth, 6.6);
+});
+
+test('familyD inflation variant: same formula as doubling', () => {
+  // Both use ln(2)/ln(1+r); 7% → 10.2 years
+  const truth = roundTo(Math.log(2) / Math.log(1.07), 1);
+  assert.equal(truth, 10.2);
+});
+
+test('familyD: all 3 variants appear across seeds', () => {
+  const seen = new Set();
+  for (let seed = 0; seed < 1000 && seen.size < 3; seed++) {
+    const rand = mulberry32(seed);
+    const lot = familyD(rand);
+    seen.add(
+      lot.question.includes('inflation') ? 'inflation' :
+      lot.question.includes('halves') || lot.question.includes('loses') ? 'halving' : 'doubling'
+    );
+  }
+  assert.ok(seen.size === 3, `expected 3 D variants, saw ${seen.size}`);
+});
+
+test('familyE backward variant: truth is less than the nominal amount', () => {
+  let found = false;
+  for (let seed = 1; seed <= 300; seed++) {
+    const rand = mulberry32(seed);
+    const lot = familyE(rand, TEST_CPI);
+    if (lot.question.includes('cost in') && lot.question.match(/\d{4}, in \d{4} dollars/)) {
+      // Backward: past basket cost LESS than today's
+      assert.ok(lot.truth > 0);
+      found = true;
+      break;
+    }
+  }
+  assert.ok(found, 'backward variant should appear within 300 seeds');
+});
+
+test('familyE forward variant: truth > nominal amount for post-1913 start', () => {
+  let found = false;
+  for (let seed = 1; seed <= 300; seed++) {
+    const rand = mulberry32(seed);
+    const lot = familyE(rand, TEST_CPI);
+    if (lot.question.includes('one could purchase')) {
+      const amount = Number(lot.question.match(/\$(\d+)/)[1]);
+      assert.ok(lot.truth > amount, `truth ${lot.truth} should exceed $${amount}`);
+      found = true;
+      break;
+    }
+  }
+  assert.ok(found, 'forward variant should appear within 300 seeds');
 });

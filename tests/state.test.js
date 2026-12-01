@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { startRound, setGuess, tickTimer, submitGuess, advanceLot, totalScore, LOT_DURATION_MS } from '../src/core/state.js';
+import { startRound, setGuess, tickTimer, submitGuess, advanceLot, totalScore, LOT_DURATION_MS, dailySeed } from '../src/core/state.js';
 
 const MOCK_LOTS = [
   { id: 0, family: 'A', question: 'q0', truth: 100, unit: '$', explanation: 'e0' },
@@ -92,4 +92,20 @@ test('totalScore: sums all lot scores', () => {
     s = advanceLot(s);
   }
   assert.equal(totalScore(s), 500);
+});
+
+test('dailySeed: returns a stable 32-bit uint formatted as YYYYMMDD', () => {
+  const s1 = dailySeed();
+  const s2 = dailySeed();
+  assert.equal(s1, s2);
+  assert.ok(Number.isInteger(s1) && s1 >= 0 && s1 <= 0xFFFFFFFF);
+  const str = String(s1);
+  assert.ok(str.length === 8, `expected 8 digits, got "${str}"`);
+  // Looks like a valid date: year 2000-2099, month 01-12, day 01-31
+  const year  = Number(str.slice(0, 4));
+  const month = Number(str.slice(4, 6));
+  const day   = Number(str.slice(6, 8));
+  assert.ok(year >= 2000 && year <= 2099);
+  assert.ok(month >= 1  && month <= 12);
+  assert.ok(day   >= 1  && day   <= 31);
 });
